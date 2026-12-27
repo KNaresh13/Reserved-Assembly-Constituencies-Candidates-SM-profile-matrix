@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Punjab SC Constituencies – Voter Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: #f4f6f9; color: #1e293b; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .subtitle { color: #64748b; margin: 0 0 20px; font-size: 0.95rem; }
+    .controls { margin-bottom: 20px; }
+    select { padding: 8px 14px; font-size: 1rem; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .card .label { font-size: 0.85rem; color: #64748b; margin-bottom: 6px; }
+    .card .value { font-size: 1.6rem; font-weight: 700; color: #0f172a; }
+    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+    .chart-box { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .chart-box.full { grid-column: 1 / -1; }
+    h2 { font-size: 1.05rem; margin: 0 0 12px; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Punjab SC Constituencies — Voter Dashboard</h1>
+    <p class="subtitle">Aggregated electoral roll summary loaded from <code>voters_dashboard_data.json</code></p>
+
+    <div class="controls">
+      <label for="constSelect"><strong>Filter Constituency:</strong> </label>
+      <select id="constSelect">
+        <option value="ALL">All Constituencies</option>
+      </select>
+    </div>
+
+    <div class="kpis">
+      <div class="card"><div class="label">Total Voters</div><div class="value" id="kpiVoters">-</div></div>
+      <div class="card"><div class="label">Constituencies</div><div class="value" id="kpiConst">-</div></div>
+      <div class="card"><div class="label">Polling Booths / Parts</div><div class="value" id="kpiBooths">-</div></div>
+    </div>
+
+    <div class="charts">
+      <div class="chart-box full">
+        <h2>Voters by Constituency</h2>
+        <canvas id="constChart" height="90"></canvas>
+      </div>
+      <div class="chart-box">
+        <h2>Gender Distribution</h2>
+        <canvas id="genderChart"></canvas>
+      </div>
+      <div class="chart-box">
+        <h2>Age Distribution</h2>
+        <canvas id="ageChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let rawData = null;
+    let constChart, genderChart, ageChart;
+
+    async function loadData() {
+      const res = await fetch('./voters_dashboard_data.json');
+      rawData = await res.json();
+
+      const select = document.getElementById('constSelect');
+      Object.keys(rawData.constituencies).forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+
+      select.addEventListener('change', () => render(select.value));
+      render('ALL');
+    }
+
+    function sumDicts(dictOfDicts, keys) {
+      const result = {};
+      keys.forEach(k => {
+        const sub = dictOfDicts[k] || {};
+        Object.entries(sub).forEach(([label, val]) => {
+          result[label] = (result[label] || 0) + val;
+        });
+      });
+      return result;
+    }
+
+    function render(selected) {
+      const isAll = selected === 'ALL';
+      const constKeys = isAll ? Object.keys(rawData.constituencies) : [selected];
+
+      const totalVoters = isAll
+        ? rawData.total_voters
+        : (rawData.constituencies[selected] || 0);
+      const totalBooths = constKeys.reduce((acc, k) => acc + ((rawData.booths && rawData.booths[k]) || 0), 0);
+
+      document.getElementById('kpiVoters').textContent = totalVoters.toLocaleString();
+      document.getElementById('kpiConst').textContent = constKeys.length;
+      document.getElementById('kpiBooths').textContent = totalBooths ? totalBooths.toLocaleString() : 'N/A';
+
+      // Constituency bar chart
+      const cLabels = Object.keys(rawData.constituencies);
+      const cVals = Object.values(rawData.constituencies);
+      const cColors = cLabels.map(l => (isAll || l === selected) ? '#2563eb' : '#cbd5e1');
+
+      if (constChart) constChart.destroy();
+      constChart = new Chart(document.getElementById('constChart'), {
+        type: 'bar',
+        data: { labels: cLabels, datasets: [{ label: 'Voters', data: cVals, backgroundColor: cColors, borderRadius: 4 }] },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      });
+
+      // Gender chart
+      const gData = sumDicts(rawData.gender || {}, constKeys);
+      if (genderChart) genderChart.destroy();
+      genderChart = new Chart(document.getElementById('genderChart'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(gData),
+          datasets: [{ data: Object.values(gData), backgroundColor: ['#3b82f6', '#ec4899', '#10b981', '#94a3b8'] }]
+        }
+      });
+
+      // Age chart
+      const aData = sumDicts(rawData.age || {}, constKeys);
+      const ageOrder = ['18-25', '26-35', '36-45', '46-55', '56-65', '65+'];
+      const aLabels = ageOrder.filter(k => aData[k] !== undefined);
+      const aVals = aLabels.map(k => aData[k]);
+      if (ageChart) ageChart.destroy();
+      ageChart = new Chart(document.getElementById('ageChart'), {
+        type: 'bar',
+        data: { labels: aLabels, datasets: [{ label: 'Voters', data: aVals, backgroundColor: '#0ea5e9', borderRadius: 4 }] },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      });
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
