@@ -8,11 +8,14 @@
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 24px; background: #f4f6f9; color: #1e293b; }
-    .container { max-width: 1100px; margin: 0 auto; }
+    .container { max-width: 1140px; margin: 0 auto; }
     h1 { margin: 0 0 6px; font-size: 1.6rem; }
     .subtitle { color: #64748b; margin: 0 0 20px; font-size: 0.95rem; }
-    .controls { margin-bottom: 20px; }
-    select { padding: 8px 14px; font-size: 1rem; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; }
+    .controls { margin-bottom: 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    select, input[type="text"] {
+      padding: 8px 14px; font-size: 0.95rem; border-radius: 8px;
+      border: 1px solid #cbd5e1; background: #fff; color: #0f172a;
+    }
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
     .card { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     .card .label { font-size: 0.85rem; color: #64748b; margin-bottom: 6px; }
@@ -21,18 +24,20 @@
     .chart-box { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     .chart-box.full { grid-column: 1 / -1; }
     h2 { font-size: 1.05rem; margin: 0 0 12px; color: #334155; }
+    .table-wrap { overflow-x: auto; max-height: 440px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { padding: 8px; text-align: left; border-bottom: 1px solid #e2e8f0; }
-    thead th { background: #f1f5f9; position: sticky; top: 0; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    thead th { background: #f1f5f9; position: sticky; top: 0; font-weight: 600; color: #334155; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>Punjab SC Constituencies — Voter Dashboard</h1>
-    <p class="subtitle">Aggregated electoral roll summary loaded from <code>voters_dashboard_data.json</code> &amp; <code>booths_dashboard_data.json</code></p>
+    <p class="subtitle">Original Gurmukhi + English Phonetic view loaded from <code>voters_dashboard_data.json</code> &amp; <code>booths_dashboard_data.json</code></p>
 
     <div class="controls">
-      <label for="constSelect"><strong>Filter Constituency:</strong> </label>
+      <label for="constSelect"><strong>Filter Constituency:</strong></label>
       <select id="constSelect">
         <option value="ALL">All Constituencies</option>
       </select>
@@ -47,7 +52,7 @@
     <div class="charts">
       <div class="chart-box full">
         <h2>Voters by Constituency</h2>
-        <canvas id="constChart" height="90"></canvas>
+        <canvas id="constChart" height="95"></canvas>
       </div>
       <div class="chart-box">
         <h2>Gender Distribution</h2>
@@ -59,18 +64,19 @@
       </div>
       <div class="chart-box full">
         <h2>Polling Stations &amp; Villages Breakdown</h2>
-        <input id="boothSearch" type="text" placeholder="Search village, section, or part no..."
-               style="width: 100%; max-width: 360px; padding: 8px 12px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px;" />
-        <div style="overflow-x: auto; max-height: 420px; overflow-y: auto;">
+        <input id="boothSearch" type="text" placeholder="Search in Original or Phonetic (e.g. khothran, ਖੋਥੜਾਂ, 12)..."
+               style="width: 100%; max-width: 420px; margin-bottom: 12px;" />
+        <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Part No.</th>
-                <th>Village / Section Name</th>
-                <th>Total Voters</th>
-                <th>Male</th>
-                <th>Female</th>
-                <th>Youth (18-25)</th>
+                <th>Original (Gurmukhi)</th>
+                <th>Phonetic (English)</th>
+                <th class="num">Total Voters</th>
+                <th class="num">Male</th>
+                <th class="num">Female</th>
+                <th class="num">Youth (18-25)</th>
               </tr>
             </thead>
             <tbody id="boothTableBody"></tbody>
@@ -81,6 +87,74 @@
   </div>
 
   <script>
+    // Pure Gurmukhi -> English Phonetic Transliterator (NO translation)
+    const G_CONS = {
+      'ਸ਼':'sh','ਖ਼':'kh','ਗ਼':'gh','ਜ਼':'z','ਫ਼':'f','ਲ਼':'l',
+      'ਕ':'k','ਖ':'kh','ਗ':'g','ਘ':'gh','ਙ':'ng',
+      'ਚ':'ch','ਛ':'chh','ਜ':'j','ਝ':'jh','ਞ':'ny',
+      'ਟ':'t','ਠ':'th','ਡ':'d','ਢ':'dh','ਣ':'n',
+      'ਤ':'t','ਥ':'th','ਦ':'d','ਧ':'dh','ਨ':'n',
+      'ਪ':'p','ਫ':'ph','ਬ':'b','ਭ':'bh','ਮ':'m',
+      'ਯ':'y','ਰ':'r','ਲ':'l','ਵ':'v','ੜ':'r',
+      'ਸ':'s','ਹ':'h'
+    };
+
+    const G_VOWELS = {
+      'ਅ':'a','ਆ':'aa','ਇ':'i','ਈ':'ee','ਉ':'u','ਊ':'oo',
+      'ਏ':'e','ਐ':'ai','ਓ':'o','ਔ':'au'
+    };
+
+    const G_MATRAS = {
+      'ਾ':'a','ਿ':'i','ੀ':'i','ੁ':'u','ੂ':'oo',
+      'ੇ':'e','ੈ':'ai','ੋ':'o','ੌ':'au',
+      'ੰ':'n','ਂ':'n','ੱ':'','੍':''
+    };
+
+    function isConsonant(ch) {
+      return Object.prototype.hasOwnProperty.call(G_CONS, ch);
+    }
+
+    function toPhonetic(text) {
+      if (!text) return '';
+      const s = String(text).replace(/[\u0A70\u0A02]+/g, 'ੰ'); // normalize tippi/bindi
+      let out = '';
+
+      for (let i = 0; i < s.length; i++) {
+        const pair = s.slice(i, i + 2);
+        const ch = s[i];
+
+        if (pair.length === 2 && Object.prototype.hasOwnProperty.call(G_CONS, pair)) {
+          out += G_CONS[pair];
+          const next = s[i + 2];
+          if (next && isConsonant(next) && !G_MATRAS[next]) out += 'a';
+          i++;
+        } else if (isConsonant(ch)) {
+          out += G_CONS[ch];
+          const next = s[i + 1];
+          if (next && isConsonant(next) && !G_MATRAS[next]) out += 'a';
+        } else if (G_VOWELS[ch]) {
+          out += G_VOWELS[ch];
+        } else if (Object.prototype.hasOwnProperty.call(G_MATRAS, ch)) {
+          out += G_MATRAS[ch];
+        } else {
+          out += ch;
+        }
+      }
+
+      // Clean double spaces & capitalize each word
+      return out
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/\b([a-z])/g, m => m.toUpperCase());
+    }
+
+    function bilingual(raw) {
+      if (!raw) return '';
+      const ph = toPhonetic(raw);
+      return ph && ph !== raw ? `${raw} (${ph})` : raw;
+    }
+
+    // Dashboard State & Rendering
     let rawData = null;
     let boothData = {};
     let constChart, genderChart, ageChart;
@@ -93,21 +167,20 @@
       Object.keys(rawData.constituencies).forEach(name => {
         const opt = document.createElement('option');
         opt.value = name;
-        opt.textContent = name;
+        opt.textContent = bilingual(name);
         select.appendChild(opt);
       });
 
       select.addEventListener('change', () => render(select.value));
       render('ALL');
 
-      // Load village/booth breakdown
       try {
         const bRes = await fetch('./booths_dashboard_data.json');
         boothData = await bRes.json();
         renderBoothTable(select.value);
       } catch (e) {
         document.getElementById('boothTableBody').innerHTML =
-          '<tr><td colspan="6">booths_dashboard_data.json not found yet.</td></tr>';
+          '<tr><td colspan="7">booths_dashboard_data.json not found.</td></tr>';
       }
     }
 
@@ -130,9 +203,7 @@
       const isAll = selected === 'ALL';
       const constKeys = isAll ? Object.keys(rawData.constituencies) : [selected];
 
-      const totalVoters = isAll
-        ? rawData.total_voters
-        : (rawData.constituencies[selected] || 0);
+      const totalVoters = isAll ? rawData.total_voters : (rawData.constituencies[selected] || 0);
       const totalBooths = constKeys.reduce((acc, k) => acc + ((rawData.booths && rawData.booths[k]) || 0), 0);
 
       document.getElementById('kpiVoters').textContent = totalVoters.toLocaleString();
@@ -140,9 +211,10 @@
       document.getElementById('kpiBooths').textContent = totalBooths ? totalBooths.toLocaleString() : 'N/A';
 
       // Constituency bar chart
-      const cLabels = Object.keys(rawData.constituencies);
+      const cKeys = Object.keys(rawData.constituencies);
+      const cLabels = cKeys.map(bilingual);
       const cVals = Object.values(rawData.constituencies);
-      const cColors = cLabels.map(l => (isAll || l === selected) ? '#2563eb' : '#cbd5e1');
+      const cColors = cKeys.map(l => (isAll || l === selected) ? '#2563eb' : '#cbd5e1');
 
       if (constChart) constChart.destroy();
       constChart = new Chart(document.getElementById('constChart'), {
@@ -157,7 +229,7 @@
       genderChart = new Chart(document.getElementById('genderChart'), {
         type: 'doughnut',
         data: {
-          labels: Object.keys(gData),
+          labels: Object.keys(gData).map(bilingual),
           datasets: [{ data: Object.values(gData), backgroundColor: ['#3b82f6', '#ec4899', '#10b981', '#94a3b8'] }]
         }
       });
@@ -182,25 +254,32 @@
       const tbody = document.getElementById('boothTableBody');
       if (!Object.keys(boothData).length) return;
 
-      let rows = selected === 'ALL'
+      const rows = selected === 'ALL'
         ? Object.entries(boothData).flatMap(([c, arr]) => arr.map(x => ({ ...x, constName: c })))
         : (boothData[selected] || []);
 
-      if (query) {
-        rows = rows.filter(r =>
-          String(r.part).includes(query) ||
-          (r.section || '').toLowerCase().includes(query)
-        );
-      }
+      const enriched = rows.map(r => ({
+        ...r,
+        phonetic: toPhonetic(r.section || '')
+      }));
 
-      tbody.innerHTML = rows.slice(0, 300).map(r => `
+      const filtered = query
+        ? enriched.filter(r =>
+            String(r.part).includes(query) ||
+            (r.section || '').toLowerCase().includes(query) ||
+            r.phonetic.toLowerCase().includes(query)
+          )
+        : enriched;
+
+      tbody.innerHTML = filtered.slice(0, 300).map(r => `
         <tr>
           <td>${r.part}</td>
-          <td>${r.section}</td>
-          <td><strong>${r.total.toLocaleString()}</strong></td>
-          <td>${r.male.toLocaleString()}</td>
-          <td>${r.female.toLocaleString()}</td>
-          <td>${r.youth.toLocaleString()}</td>
+          <td>${r.section || ''}</td>
+          <td>${r.phonetic}</td>
+          <td class="num"><strong>${r.total.toLocaleString()}</strong></td>
+          <td class="num">${r.male.toLocaleString()}</td>
+          <td class="num">${r.female.toLocaleString()}</td>
+          <td class="num">${r.youth.toLocaleString()}</td>
         </tr>
       `).join('');
     }
