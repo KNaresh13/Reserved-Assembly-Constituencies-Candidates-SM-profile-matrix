@@ -134,30 +134,53 @@
         type: 'bar',
         data: { labels: aLabels, datasets: [{ label: 'Voters', data: aVals, backgroundColor: '#0ea5e9', borderRadius: 4 }] },
         options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
-      });
+      });if (typeof renderBoothTable === 'function') {
+        renderBoothTable(selected);
+      }
     }
 
-    loadData();
+    loadData();loadData();
+
+    let boothData = {};
+    fetch('./booths_dashboard_data.json')
+      .then(r => r.json())
+      .then(d => {
+        boothData = d;
+        renderBoothTable(document.getElementById('constSelect').value);
+      });
+
+    document.getElementById('boothSearch').addEventListener('input', () => {
+      renderBoothTable(document.getElementById('constSelect').value);
+    });
+
+    function renderBoothTable(selected) {
+      const query = document.getElementById('boothSearch').value.toLowerCase().trim();
+      const tbody = document.getElementById('boothTableBody');
+      let rows = selected === 'ALL'
+        ? Object.entries(boothData).flatMap(([c, arr]) => arr.map(x => ({ ...x, constName: c })))
+        : (boothData[selected] || []);
+
+      if (query) {
+        rows = rows.filter(r =>
+          String(r.part).includes(query) ||
+          (r.section || '').toLowerCase().includes(query)
+        );
+      }
+
+      tbody.innerHTML = rows.slice(0, 300).map(r => `
+        <tr style="border-bottom: 1px solid #e2e8f0;">
+          <td style="padding: 8px;">${r.part}</td>
+          <td style="padding: 8px;">${r.section}</td>
+          <td style="padding: 8px;"><strong>${r.total.toLocaleString()}</strong></td>
+          <td style="padding: 8px;">${r.male.toLocaleString()}</td>
+          <td style="padding: 8px;">${r.female.toLocaleString()}</td>
+          <td style="padding: 8px;">${r.youth.toLocaleString()}</td>
+        </tr>
+      `).join('');
+    }
   </script>
 </body>
 </html>
-<div class="chart-box full" style="margin-top: 20px;">
-  <h2>Polling Stations &amp; Villages Breakdown</h2>
-  <input id="boothSearch" type="text" placeholder="Search village, section, or part no..." 
-         style="width: 100%; max-width: 360px; padding: 8px 12px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px;" />
-  <div style="overflow-x: auto; max-height: 420px; overflow-y: auto;">
-    <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
-      <thead>
-        <tr style="background: #f1f5f9; text-align: left; position: sticky; top: 0;">
-          <th style="padding: 8px;">Part No.</th>
-          <th style="padding: 8px;">Village / Section Name</th>
-          <th style="padding: 8px;">Total Voters</th>
-          <th style="padding: 8px;">Male</th>
-          <th style="padding: 8px;">Female</th>
-          <th style="padding: 8px;">Youth (18-25)</th>
-        </tr>
-      </thead>
-      <tbody id="boothTableBody"></tbody>
-    </table>
-  </div>
-</div>
+  </script>
+</body>
+</html>
