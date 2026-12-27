@@ -141,3 +141,23 @@
   </script>
 </body>
 </html>
+<div class="chart-box full" style="margin-top: 20px;">
+  <h2>Polling Stations &amp; Villages Breakdown</h2>
+  <input id="boothSearch" type="text" placeholder="Search village, section, or part no..." 
+         style="width: 100%; max-width: 360px; padding: 8px 12px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px;" />
+  <div style="overflow-x: auto; max-height: 420px; overflow-y: auto;">
+    <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+      <thead>
+        <tr style="background: #f1f5f9; text-align: left; position: sticky; top: 0;">
+          <th style="padding: 8px;">Part No.</th>
+          <th style="padding: 8px;">Village / Section Name</th>
+          <th style="padding: 8px;">Total Voters</th>
+          <th style="padding: 8px;">Male</th>
+          <th style="padding: 8px;">Female</th>
+          <th style="padding: 8px;">Youth (18-25)</th>
+        </tr>
+      </thead>
+      <tbody id="boothTableBody"></tbody>
+    </table>
+  </div>
+</div>
