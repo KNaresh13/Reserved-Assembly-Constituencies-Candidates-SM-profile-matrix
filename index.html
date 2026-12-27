@@ -21,12 +21,15 @@
     .chart-box { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
     .chart-box.full { grid-column: 1 / -1; }
     h2 { font-size: 1.05rem; margin: 0 0 12px; color: #334155; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 8px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    thead th { background: #f1f5f9; position: sticky; top: 0; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>Punjab SC Constituencies — Voter Dashboard</h1>
-    <p class="subtitle">Aggregated electoral roll summary loaded from <code>voters_dashboard_data.json</code></p>
+    <p class="subtitle">Aggregated electoral roll summary loaded from <code>voters_dashboard_data.json</code> &amp; <code>booths_dashboard_data.json</code></p>
 
     <div class="controls">
       <label for="constSelect"><strong>Filter Constituency:</strong> </label>
@@ -54,11 +57,32 @@
         <h2>Age Distribution</h2>
         <canvas id="ageChart"></canvas>
       </div>
+      <div class="chart-box full">
+        <h2>Polling Stations &amp; Villages Breakdown</h2>
+        <input id="boothSearch" type="text" placeholder="Search village, section, or part no..."
+               style="width: 100%; max-width: 360px; padding: 8px 12px; margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 8px;" />
+        <div style="overflow-x: auto; max-height: 420px; overflow-y: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Part No.</th>
+                <th>Village / Section Name</th>
+                <th>Total Voters</th>
+                <th>Male</th>
+                <th>Female</th>
+                <th>Youth (18-25)</th>
+              </tr>
+            </thead>
+            <tbody id="boothTableBody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
     let rawData = null;
+    let boothData = {};
     let constChart, genderChart, ageChart;
 
     async function loadData() {
@@ -75,7 +99,21 @@
 
       select.addEventListener('change', () => render(select.value));
       render('ALL');
+
+      // Load village/booth breakdown
+      try {
+        const bRes = await fetch('./booths_dashboard_data.json');
+        boothData = await bRes.json();
+        renderBoothTable(select.value);
+      } catch (e) {
+        document.getElementById('boothTableBody').innerHTML =
+          '<tr><td colspan="6">booths_dashboard_data.json not found yet.</td></tr>';
+      }
     }
+
+    document.getElementById('boothSearch').addEventListener('input', () => {
+      renderBoothTable(document.getElementById('constSelect').value);
+    });
 
     function sumDicts(dictOfDicts, keys) {
       const result = {};
@@ -134,28 +172,16 @@
         type: 'bar',
         data: { labels: aLabels, datasets: [{ label: 'Voters', data: aVals, backgroundColor: '#0ea5e9', borderRadius: 4 }] },
         options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
-      });if (typeof renderBoothTable === 'function') {
-        renderBoothTable(selected);
-      }
-    }
-
-    loadData();loadData();
-
-    let boothData = {};
-    fetch('./booths_dashboard_data.json')
-      .then(r => r.json())
-      .then(d => {
-        boothData = d;
-        renderBoothTable(document.getElementById('constSelect').value);
       });
 
-    document.getElementById('boothSearch').addEventListener('input', () => {
-      renderBoothTable(document.getElementById('constSelect').value);
-    });
+      renderBoothTable(selected);
+    }
 
     function renderBoothTable(selected) {
       const query = document.getElementById('boothSearch').value.toLowerCase().trim();
       const tbody = document.getElementById('boothTableBody');
+      if (!Object.keys(boothData).length) return;
+
       let rows = selected === 'ALL'
         ? Object.entries(boothData).flatMap(([c, arr]) => arr.map(x => ({ ...x, constName: c })))
         : (boothData[selected] || []);
@@ -168,19 +194,18 @@
       }
 
       tbody.innerHTML = rows.slice(0, 300).map(r => `
-        <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 8px;">${r.part}</td>
-          <td style="padding: 8px;">${r.section}</td>
-          <td style="padding: 8px;"><strong>${r.total.toLocaleString()}</strong></td>
-          <td style="padding: 8px;">${r.male.toLocaleString()}</td>
-          <td style="padding: 8px;">${r.female.toLocaleString()}</td>
-          <td style="padding: 8px;">${r.youth.toLocaleString()}</td>
+        <tr>
+          <td>${r.part}</td>
+          <td>${r.section}</td>
+          <td><strong>${r.total.toLocaleString()}</strong></td>
+          <td>${r.male.toLocaleString()}</td>
+          <td>${r.female.toLocaleString()}</td>
+          <td>${r.youth.toLocaleString()}</td>
         </tr>
       `).join('');
     }
-  </script>
-</body>
-</html>
+
+    loadData();
   </script>
 </body>
 </html>
