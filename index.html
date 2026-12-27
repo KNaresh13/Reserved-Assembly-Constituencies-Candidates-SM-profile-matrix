@@ -1,6 +1,56 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<.filter-shelf {
+  background: #fff;
+  padding: 14px 16px;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  margin-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.shelf-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+  min-width: 130px;
+}
+.pill-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pill-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.pill-btn.active {
+  background: #0f172a;
+  color: #fff;
+  border-color: #0f172a;
+}
+.reset-btn {
+  margin-left: auto;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #0f172a;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  cursor: pointer;
+}>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Punjab SC Constituencies – Voter Dashboard</title>
@@ -37,11 +87,11 @@
     <p class="subtitle">Original Gurmukhi + English Phonetic view loaded from <code>voters_dashboard_data.json</code> &amp; <code>booths_dashboard_data.json</code></p>
 
     <div class="controls">
-      <label for="constSelect"><strong>Filter Constituency:</strong></label>
-      <select id="constSelect">
-        <option value="ALL">All Constituencies</option>
-      </select>
-    </div>
+  <label for="constSelect"><strong>Filter Constituency:</strong></label>
+  <select id="constSelect">
+    <option value="ALL">All Constituencies</option>
+  </select>
+</div>
 
     <div class="kpis">
       <div class="card"><div class="label">Total Voters</div><div class="value" id="kpiVoters">-</div></div>
@@ -86,7 +136,84 @@
     </div>
   </div>
 
-  <script>
+  <const UNRESERVED_AC_CODES = new Set(["52"]); // 52 - Kharar (General)
+
+let reservationFilter = "ALL"; // "ALL" | "SC" | "UNRESERVED"
+let selectedConst = "ALL";
+
+function getAcCode(constKey) {
+  const match = String(constKey || "").match(/^(\d+)/);
+  return match ? match[1] : "";
+}
+
+function getReservationStatus(constKey) {
+  return UNRESERVED_AC_CODES.has(getAcCode(constKey)) ? "UNRESERVED" : "SC";
+}
+
+function populateConstituencySelect(allKeys) {
+  const select = document.getElementById("constSelect");
+  const filteredKeys = allKeys.filter((k) =>
+    reservationFilter === "ALL" ? true : getReservationStatus(k) === reservationFilter
+  );
+
+  if (selectedConst !== "ALL" && !filteredKeys.includes(selectedConst)) {
+    selectedConst = "ALL";
+  }
+
+  select.innerHTML = `<option value="ALL">All in Selected Status (${filteredKeys.length})</option>`;
+  for (const key of filteredKeys) {
+    const opt = document.createElement("option");
+    opt.value = key;
+    opt.textContent = formatConstLabel(key); // use your existing label formatter
+    select.appendChild(opt);
+  }
+  select.value = selectedConst;
+}
+
+function applyDashboardFilters() {
+  const constKeys = Object.keys(votersData || {}); // adapt to your loaded object
+  populateConstituencySelect(constKeys);
+
+  const activeKeys =
+    selectedConst !== "ALL"
+      ? [selectedConst]
+      : constKeys.filter((k) =>
+          reservationFilter === "ALL" ? true : getReservationStatus(k) === reservationFilter
+        );
+
+  const activeKeySet = new Set(activeKeys);
+  const filteredBooths = (boothsData || []).filter((b) =>
+    activeKeySet.has(b.constituency || b.const_key)
+  );
+
+  renderKpis(activeKeys, filteredBooths);
+  renderCharts(activeKeys, filteredBooths);
+  renderBoothTable(filteredBooths);
+}
+
+document.getElementById("resStatusGroup").addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  reservationFilter = btn.dataset.status;
+  document
+    .querySelectorAll("#resStatusGroup .pill-btn")
+    .forEach((el) => el.classList.toggle("active", el === btn));
+  applyDashboardFilters();
+});
+
+document.getElementById("constSelect").addEventListener("change", (e) => {
+  selectedConst = e.target.value;
+  applyDashboardFilters();
+});
+
+document.getElementById("resetFilters").addEventListener("click", () => {
+  reservationFilter = "ALL";
+  selectedConst = "ALL";
+  document
+    .querySelectorAll("#resStatusGroup .pill-btn")
+    .forEach((el) => el.classList.toggle("active", el.dataset.status === "ALL"));
+  applyDashboardFilters();
+});>
     // Pure Gurmukhi -> English Phonetic Transliterator (NO translation)
     const G_CONS = {
       'ਸ਼':'sh','ਖ਼':'kh','ਗ਼':'gh','ਜ਼':'z','ਫ਼':'f','ਲ਼':'l',
